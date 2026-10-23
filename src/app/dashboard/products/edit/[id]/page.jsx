@@ -5,6 +5,8 @@ import { useParams, useRouter } from "next/navigation";
 import Swal from "sweetalert2";
 import { toast } from "react-toastify";
 
+import Image from "next/image";
+
 import styles from "@/frontend/css/ProductForm.module.css";
 import Loading from "@/frontend/components/ui/Loading";
 
@@ -662,17 +664,16 @@ export default function EditProductPage() {
                   Gambar Saat Ini:
                 </p>
 
-                <img
-                  src={currentImage}
-                  alt={
-                    form.name ||
-                    "Gambar produk"
-                  }
-                  onError={(e) => {
-                    e.currentTarget.style.display =
-                      "none";
-                  }}
-                />
+                <Image
+  src={currentImage}
+  alt={form.name || "Gambar produk"}
+  width={400}
+  height={400}
+  unoptimized
+  onError={(e) => {
+    e.currentTarget.style.display = "none";
+  }}
+/>
               </div>
             )}
 
@@ -688,7 +689,7 @@ export default function EditProductPage() {
                 Preview Gambar Baru:
               </p>
 
-              <img
+              <Image
                 src={preview}
                 alt={
                   form.name ||

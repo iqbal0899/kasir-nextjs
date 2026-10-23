@@ -7,6 +7,7 @@ import Loading from "@/frontend/components/ui/Loading";
 import styles from "../../../frontend/css/product.module.css";
 import Swal from "sweetalert2";
 import { toast } from "react-toastify";
+import Image from "next/image";
 
 export default function ProductPage() {
   const router = useRouter();
@@ -323,14 +324,13 @@ export default function ProductPage() {
                     }
                   >
                     {product.image ? (
-                      <img
-                        src={
-                          product.image
-                        }
-                        alt={
-                          product.name
-                        }
-                      />
+<Image
+  src={product.image}
+  alt={product.name}
+  width={400}
+  height={400}
+  unoptimized
+/>
                     ) : (
                       <div
                         className={

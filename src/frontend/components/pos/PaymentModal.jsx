@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "react-toastify";
+import Image from "next/image";
 
 import Modal from "../ui/Modal";
 import Button from "../ui/Button";
@@ -21,180 +22,155 @@ export default function PaymentModal({
   const [cashReceived, setCashReceived] = useState("");
   const [loading, setLoading] = useState(false);
   const [qrCode, setQrCode] = useState("");
-const [qrLoading, setQrLoading] = useState(false);
+  const [qrLoading, setQrLoading] = useState(false);
 
-  // =====================================================
-  // RESET FORM KETIKA MODAL DITUTUP
-  // =====================================================
-
-  useEffect(() => {
-    if (!open && !loading) {
-      setMethod("cash");
-      setCashReceived("");
-    }
-  }, [open, loading]);
-
-  const receivedAmount =
-    Number(cashReceived) || 0;
-
-  const change =
-    receivedAmount - total;
+  const receivedAmount = Number(cashReceived) || 0;
+  const change = receivedAmount - total;
 
   const canConfirm =
     !loading &&
-    (
-      method === "qris" ||
-      receivedAmount >= total
-    );
+    (method === "qris"
+      ? Boolean(qrCode) && !qrLoading
+      : receivedAmount >= total);
 
-  // =====================================================
-  // CLOSE MODAL
-  // =====================================================
+  function resetForm() {
+    setMethod("cash");
+    setCashReceived("");
+    setQrCode("");
+    setQrLoading(false);
+  }
 
   function handleClose() {
-    // Jangan izinkan modal ditutup ketika
-    // transaksi masih diproses
     if (loading) {
       return;
     }
 
-    setMethod("cash");
-    setCashReceived("");
-
+    resetForm();
     onClose?.();
   }
 
-  const generateQRCode = async () => {
-  try {
-    setQrLoading(true);
-
-    const response = await fetch("/api/v1//transactions/payments/qr", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        transactionId: crypto.randomUUID(),
-        amount: Number(total),
-      }),
-    });
-
-    const result = await response.json();
-
-    if (!response.ok || !result.success) {
-      throw new Error(
-        result.message || "Gagal membuat QR pembayaran"
-      );
+  async function generateQRCode() {
+    if (qrLoading || loading) {
+      return;
     }
 
-    setQrCode(result.data.qrCode);
+    try {
+      setQrLoading(true);
+      setQrCode("");
 
-  } catch (error) {
-    console.error("QR ERROR:", error);
-  } finally {
-    setQrLoading(false);
+      const response = await fetch(
+        "/api/v1/transactions/payments/qr",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            transactionId: crypto.randomUUID(),
+            amount: Number(total),
+          }),
+        }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || "Gagal membuat QR pembayaran"
+        );
+      }
+
+      if (!result.data?.qrCode) {
+        throw new Error(
+          "QR pembayaran tidak ditemukan pada respons server"
+        );
+      }
+
+      setQrCode(result.data.qrCode);
+    } catch (error) {
+      console.error("QR ERROR:", error);
+
+      toast.error(
+        error instanceof Error
+          ? error.message
+          : "Gagal membuat QR pembayaran"
+      );
+    } finally {
+      setQrLoading(false);
+    }
   }
-};
-
-  // =====================================================
-  // CONFIRM PAYMENT
-  // =====================================================
 
   async function handleConfirm() {
-    // Cegah double submit
     if (loading) {
       return;
     }
 
-    // Validasi pembayaran
-    if (!canConfirm) {
-      if (method === "cash") {
-        toast.warning(
-          "Uang yang diterima belum mencukupi."
-        );
-      }
-
+    if (method === "cash" && receivedAmount < total) {
+      toast.warning("Uang yang diterima belum mencukupi.");
       return;
     }
 
-    // Validasi keranjang
-    if (!items.length) {
-      toast.warning(
-        "Keranjang masih kosong."
-      );
+    if (method === "qris" && !qrCode) {
+      toast.warning("Buat QR pembayaran terlebih dahulu.");
+      return;
+    }
 
+    if (!items.length) {
+      toast.warning("Keranjang masih kosong.");
       return;
     }
 
     setLoading(true);
 
     try {
-      // =================================================
-      // IDEMPOTENCY KEY
-      // =================================================
-
-      const idempotencyKey =
-        crypto.randomUUID();
+      const idempotencyKey = crypto.randomUUID();
 
       const paymentData = {
         method,
-
-        cashReceived:
-          method === "cash"
-            ? receivedAmount
-            : 0,
-
+        cashReceived: method === "cash" ? receivedAmount : 0,
         change:
           method === "cash"
             ? Math.max(change, 0)
             : 0,
-
         idempotencyKey,
       };
 
-      console.log(
-        "PAYMENT DATA:",
-        paymentData
-      );
+      await onConfirm?.(paymentData);
 
-      // =================================================
-      // KIRIM KE BACKEND
-      // =================================================
-
-      await onConfirm?.(
-        paymentData
-      );
-
-      // =================================================
-      // RESET SETELAH BERHASIL
-      // =================================================
-
-      setCashReceived("");
-      setMethod("cash");
-
+      resetForm();
     } catch (error) {
-      console.error(
-        "PAYMENT ERROR:",
-        error
-      );
+      console.error("PAYMENT ERROR:", error);
 
-      const message =
+      toast.error(
         error instanceof Error
           ? error.message
-          : "Terjadi kesalahan saat memproses pembayaran.";
-
-      toast.error(message);
-
+          : "Terjadi kesalahan saat memproses pembayaran."
+      );
     } finally {
-      // Loading selalu berhenti setelah
-      // request selesai / error
       setLoading(false);
     }
   }
 
-  // =====================================================
-  // RENDER
-  // =====================================================
+  function handleSelectCash() {
+    if (loading) {
+      return;
+    }
+
+    setMethod("cash");
+    setQrCode("");
+  }
+
+  function handleSelectQris() {
+    if (loading) {
+      return;
+    }
+
+    setMethod("qris");
+    setCashReceived("");
+    setQrCode("");
+
+    generateQRCode();
+  }
 
   return (
     <Modal
@@ -203,174 +179,113 @@ const [qrLoading, setQrLoading] = useState(false);
       title="Metode Pembayaran"
       width="sm"
     >
-      {/* =================================================
-          TOTAL
-      ================================================= */}
-
       <div className="payment-total">
-        <span>
-          Total Tagihan
-        </span>
+        <span>Total Tagihan</span>
 
         <strong>
-          Rp{" "}
-          {total.toLocaleString("id-ID")}
+          {formatCurrency(total)}
         </strong>
       </div>
 
-      {/* =================================================
-          PAYMENT METHOD
-      ================================================= */}
-
       <div className="payment-methods">
-
-  <button
-    type="button"
-    disabled={loading}
-    className={`payment-method ${
-      method === "cash"
-        ? "payment-method--active"
-        : ""
-    }`}
-    onClick={() => {
-      if (loading) return;
-
-      setMethod("cash");
-      setQrCode("");
-    }}
-  >
-    Tunai
-  </button>
-
-  <button
-    type="button"
-    disabled={loading}
-    className={`payment-method ${
-      method === "qris"
-        ? "payment-method--active"
-        : ""
-    }`}
-    onClick={() => {
-      if (loading) return;
-
-      setMethod("qris");
-      setCashReceived("");
-      setQrCode("");
-
-      generateQRCode();
-    }}
-  >
-    QRIS
-  </button>
-
-</div>
-
-      {/* =================================================
-          CASH
-      ================================================= */}
-
-{method === "cash" ? (
-  /* =================================================
-     CASH
-  ================================================= */
-
-  <div className="payment-cash">
-
-    <Input
-      label="Uang Diterima"
-      type="number"
-      placeholder="0"
-      value={cashReceived}
-      disabled={loading}
-      onChange={(e) =>
-        setCashReceived(e.target.value)
-      }
-    />
-
-    <div className="payment-change-row">
-
-      <span>
-        Kembalian
-      </span>
-
-      <strong>
-        {formatCurrency(change > 0 ? change : 0)}
-      </strong>
-
-    </div>
-
-    {/* Uang kurang */}
-
-    {receivedAmount > 0 &&
-      receivedAmount < total && (
-        <p
-          style={{
-            color: "#dc2626",
-            fontSize: "13px",
-            marginTop: "8px",
-          }}
+        <button
+          type="button"
+          disabled={loading}
+          className={`payment-method ${
+            method === "cash" ? "payment-method--active" : ""
+          }`}
+          onClick={handleSelectCash}
         >
-          Uang kurang{" "}
-          {formatCurrency(total - receivedAmount)}
-        </p>
-      )}
-
-  </div>
-
-) : (
-
-  /* =================================================
-     QRIS
-  ================================================= */
-
-  <div className="qris-payment">
-
-    {qrLoading ? (
-      <p>
-        Membuat QR pembayaran...
-      </p>
-    ) : qrCode ? (
-      <>
-        <img
-          src={qrCode}
-          alt="QR Pembayaran"
-          width={300}
-          height={300}
-        />
-
-        <p className="qris-payment__amount">
-          {formatCurrency(total)}
-        </p>
-
-        <p className="qris-payment__description">
-          Scan QR untuk melakukan pembayaran
-        </p>
+          Tunai
+        </button>
 
         <button
           type="button"
-          onClick={generateQRCode}
-          disabled={qrLoading || loading}
+          disabled={loading}
+          className={`payment-method ${
+            method === "qris" ? "payment-method--active" : ""
+          }`}
+          onClick={handleSelectQris}
         >
-          Buat QR Baru
+          QRIS
         </button>
-      </>
-    ) : (
-      <button
-        type="button"
-        onClick={generateQRCode}
-        disabled={qrLoading || loading}
-      >
-        Buat QR Pembayaran
-      </button>
-    )}
+      </div>
 
-  </div>
+      {method === "cash" ? (
+        <div className="payment-cash">
+          <Input
+            label="Uang Diterima"
+            type="number"
+            placeholder="0"
+            value={cashReceived}
+            disabled={loading}
+            onChange={(event) =>
+              setCashReceived(event.target.value)
+            }
+          />
 
-)}
+          <div className="payment-change-row">
+            <span>Kembalian</span>
 
-      {/* =================================================
-          CONFIRM BUTTON
-      ================================================= */}
+            <strong>
+              {formatCurrency(Math.max(change, 0))}
+            </strong>
+          </div>
+
+          {receivedAmount > 0 && receivedAmount < total && (
+            <p
+              style={{
+                color: "#dc2626",
+                fontSize: "13px",
+                marginTop: "8px",
+              }}
+            >
+              Uang kurang{" "}
+              {formatCurrency(total - receivedAmount)}
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="qris-payment">
+          {qrLoading ? (
+            <p>Membuat QR pembayaran...</p>
+          ) : qrCode ? (
+            <>
+<Image
+  src={qrCode}
+  alt="QR Pembayaran"
+  width={300}
+  height={300}
+  unoptimized
+/>
+
+              <p className="qris-payment__amount">
+                {formatCurrency(total)}
+              </p>
+
+              <p className="qris-payment__description">
+                Scan QR untuk melakukan pembayaran
+              </p>
+
+              <button
+                type="button"
+                onClick={generateQRCode}
+                disabled={qrLoading || loading}
+              >
+                Buat QR Baru
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              onClick={generateQRCode}
+              disabled={qrLoading || loading}
+            >
+              Buat QR Pembayaran
+            </button>
+          )}
+        </div>
+      )}
 
       <Button
         fullWidth
@@ -387,7 +302,6 @@ const [qrLoading, setQrLoading] = useState(false);
           "Konfirmasi Pembayaran"
         )}
       </Button>
-
     </Modal>
   );
 }

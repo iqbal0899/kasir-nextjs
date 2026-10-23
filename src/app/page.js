@@ -125,13 +125,61 @@ export default function Home() {
   // AMBIL PRODUCTS SAAT HALAMAN DIBUKA
   // ========================================
 
-  useEffect(() => {
-    fetchProducts();
-  }, [fetchProducts]);
 
-  // ========================================
-  // AMBIL USER LOGIN
-  // ========================================
+
+useEffect(() => {
+  let active = true;
+
+  async function loadProducts() {
+    try {
+      const response = await fetch("/api/v1/products", {
+        method: "GET",
+        cache: "no-store",
+        credentials: "include",
+      });
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(
+          result.message || "Gagal mengambil produk"
+        );
+      }
+
+      const activeProducts = (result.data || []).filter(
+        (product) => product.isActive === true
+      );
+
+      if (active) {
+        setProducts(activeProducts);
+        setProductError("");
+      }
+    } catch (error) {
+      if (!active) return;
+
+      console.error("FETCH PRODUCTS ERROR:", error);
+
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Gagal mengambil data produk";
+
+      setProducts([]);
+      setProductError(message);
+      toast.error(message);
+    } finally {
+      if (active) {
+        setLoadingProducts(false);
+      }
+    }
+  }
+
+  loadProducts();
+
+  return () => {
+    active = false;
+  };
+}, []);
 
 
 useEffect(() => {
@@ -165,6 +213,8 @@ useEffect(() => {
     active = false;
   };
 }, [router]);
+
+
 
   // ========================================
   // TOTAL

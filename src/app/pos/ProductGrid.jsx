@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 export default function ProductGrid({
   products,
   onAddToCart,
@@ -14,11 +16,13 @@ export default function ProductGrid({
         >
 
           {product.image ? (
-            <img
-              src={product.image}
-              alt={product.name}
-              className="product-image"
-            />
+<Image
+  src={product.image}
+  alt={product.name}
+  width={200}
+  height={200}
+  unoptimized
+/>
           ) : (
             <div className="product-image-placeholder">
               Tidak ada gambar
