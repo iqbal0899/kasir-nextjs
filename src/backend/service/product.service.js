@@ -19,11 +19,13 @@ const INVENTORY_API_URL =
 console.dir(transfers, { depth: null });
 
 
+
 export async function getProducts({
   page = 1,
   limit = 10,
   startDateProduct,
   endDateProduct,
+  isActive,
 } = {}) {
   const currentPage = Math.max(Number(page) || 1, 1);
   const currentLimit = Math.min(
@@ -31,9 +33,15 @@ export async function getProducts({
     100
   );
 
-  const where = {
-    isActive: true,
-  };
+  const where = {};
+
+  if (isActive !== undefined && isActive !== "ALL") {
+    if (typeof isActive === "boolean") {
+      where.isActive = isActive;
+    } else if (isActive === "true" || isActive === "false") {
+      where.isActive = isActive === "true";
+    }
+  }
 
   if (startDateProduct || endDateProduct) {
     where.createdAt = {};
@@ -106,7 +114,7 @@ export async function getProducts({
     category: product.category ?? null,
     image: product.image ?? null,
     isActive: product.isActive,
-    status: "ACTIVE",
+    status: product.isActive ? "ACTIVE" : "INACTIVE",
     createdAt: product.createdAt,
     updatedAt: product.updatedAt,
     soldStock: soldStockMap.get(product.id) ?? 0,
@@ -122,6 +130,7 @@ export async function getProducts({
     },
   };
 }
+
 
 
 
