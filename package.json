@@ -15,7 +15,7 @@
     "dotenv": "^17.4.2",
     "jsonwebtoken": "^9.0.3",
     "lucide-react": "^1.47.0",
-    "next": "^16.3.5",
+    "next": "^16.4.6",
     "next-swagger-doc": "^0.5.0",
     "pdfkit": "^0.20.2",
     "pg": "^8.23.0",
