@@ -1,6 +1,8 @@
+
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import { formatDate } from "@/shared/utils/formatDate";
 
 import styles from "@/frontend/css/report.module.css";
@@ -9,87 +11,77 @@ import Sidebar from "@/frontend/components/shared/Sidebar";
 import Navbar from "@/frontend/components/shared/Navbar";
 import Loading from "@/frontend/components/ui/Loading";
 
+const DEFAULT_PAGINATION = {
+  page: 1,
+  limit: 10,
+  total: 0,
+  totalPages: 0,
+};
+
 export default function ReportsPage() {
+  const router = useRouter();
+
   const [products, setProducts] = useState([]);
   const [transactions, setTransactions] = useState([]);
   const [user, setUser] = useState(null);
 
   const [loadingProducts, setLoadingProducts] = useState(true);
-  const [loadingTransactions, setLoadingTransactions] =
-    useState(true);
+  const [loadingTransactions, setLoadingTransactions] = useState(true);
 
   const [productError, setProductError] = useState("");
-  const [transactionError, setTransactionError] =
-    useState("");
+  const [transactionError, setTransactionError] = useState("");
 
-  const [search, setSearch] = useState("");
+  const [productSearch, setProductSearch] = useState("");
+  const [transactionSearch, setTransactionSearch] = useState("");
 
   const [productPage, setProductPage] = useState(1);
   const [productLimit, setProductLimit] = useState(10);
+  const [productPagination, setProductPagination] = useState({
+    ...DEFAULT_PAGINATION,
+  });
 
-  const [productPagination, setProductPagination] =
-    useState({
-      page: 1,
-      limit: 10,
-      total: 0,
-      totalPages: 0,
-    });
+  const [transactionPage, setTransactionPage] = useState(1);
+  const [transactionLimit, setTransactionLimit] = useState(10);
+  const [transactionPagination, setTransactionPagination] = useState({
+    ...DEFAULT_PAGINATION,
+  });
 
-  const [transactionPage, setTransactionPage] =
-    useState(1);
-
-  const [transactionLimit, setTransactionLimit] =
-    useState(10);
-
-  const [transactionPagination, setTransactionPagination] =
-    useState({
-      page: 1,
-      limit: 10,
-      total: 0,
-      totalPages: 0,
-    });
-
-  const [startDateProduct, setStartDateProduct] =
+  const [startDateProduct, setStartDateProduct] = useState("");
+  const [endDateProduct, setEndDateProduct] = useState("");
+  const [appliedStartDateProduct, setAppliedStartDateProduct] =
+    useState("");
+  const [appliedEndDateProduct, setAppliedEndDateProduct] =
     useState("");
 
-  const [endDateProduct, setEndDateProduct] =
+  const [startDateTransaction, setStartDateTransaction] = useState("");
+  const [endDateTransaction, setEndDateTransaction] = useState("");
+  const [appliedStartDateTransaction, setAppliedStartDateTransaction] =
+    useState("");
+  const [appliedEndDateTransaction, setAppliedEndDateTransaction] =
     useState("");
 
-  const [
-    appliedStartDateProduct,
-    setAppliedStartDateProduct,
-  ] = useState("");
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const storedUser = localStorage.getItem("user");
 
-  const [
-    appliedEndDateProduct,
-    setAppliedEndDateProduct,
-  ] = useState("");
+      if (!storedUser) {
+        setUser(null);
+        return;
+      }
 
-  const [
-    startDateTransaction,
-    setStartDateTransaction,
-  ] = useState("");
+      try {
+        setUser(JSON.parse(storedUser));
+      } catch (error) {
+        console.error("USER DATA ERROR:", error);
+        localStorage.removeItem("user");
+        setUser(null);
+      }
+    }, 0);
 
-  const [
-    endDateTransaction,
-    setEndDateTransaction,
-  ] = useState("");
+    return () => window.clearTimeout(timer);
+  }, []);
 
-  const [
-    appliedStartDateTransaction,
-    setAppliedStartDateTransaction,
-  ] = useState("");
-
-  const [
-    appliedEndDateTransaction,
-    setAppliedEndDateTransaction,
-  ] = useState("");
-
-  // =====================================================
-  // FETCH PRODUCTS
-  // =====================================================
-
-  const fetchProducts = async () => {
+  const fetchProducts = useCallback(async () => {
     try {
       setLoadingProducts(true);
       setProductError("");
@@ -100,17 +92,11 @@ export default function ReportsPage() {
       });
 
       if (appliedStartDateProduct) {
-        params.append(
-          "startDateProduct",
-          appliedStartDateProduct
-        );
+        params.set("startDateProduct", appliedStartDateProduct);
       }
 
       if (appliedEndDateProduct) {
-        params.append(
-          "endDateProduct",
-          appliedEndDateProduct
-        );
+        params.set("endDateProduct", appliedEndDateProduct);
       }
 
       const response = await fetch(
@@ -123,59 +109,33 @@ export default function ReportsPage() {
 
       const result = await response.json();
 
-      console.log("PRODUCT REPORT:", result);
-
       if (!response.ok) {
         throw new Error(
-          result.message ||
-            "Gagal mengambil data produk"
+          result.message || "Gagal mengambil data produk"
         );
       }
 
-      setProducts(
-        Array.isArray(result.data)
-          ? result.data
-          : []
-      );
-
-      setProductPagination(
-        result.pagination || {
-          page: 1,
-          limit: productLimit,
-          total: 0,
-          totalPages: 0,
-        }
-      );
-    } catch (error) {
-      console.error(
-        "PRODUCTS REPORT ERROR:",
-        error
-      );
-
-      setProducts([]);
+      setProducts(Array.isArray(result.data) ? result.data : []);
 
       setProductPagination({
-        page: 1,
+        ...DEFAULT_PAGINATION,
         limit: productLimit,
-        total: 0,
-        totalPages: 0,
+        ...(result.pagination || {}),
       });
+    } catch (error) {
+      console.error("PRODUCTS REPORT ERROR:", error);
 
+      setProducts([]);
+      setProductPagination({
+        ...DEFAULT_PAGINATION,
+        limit: productLimit,
+      });
       setProductError(
-        error.message ||
-          "Gagal mengambil data produk"
+        error.message || "Gagal mengambil data produk"
       );
     } finally {
       setLoadingProducts(false);
     }
-  };
-
-  // =====================================================
-  // FETCH PRODUCTS EFFECT
-  // =====================================================
-
-  useEffect(() => {
-    fetchProducts();
   }, [
     productPage,
     productLimit,
@@ -183,11 +143,15 @@ export default function ReportsPage() {
     appliedEndDateProduct,
   ]);
 
-  // =====================================================
-  // FETCH TRANSACTIONS
-  // =====================================================
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      fetchProducts();
+    }, 0);
 
-  const fetchTransactions = async () => {
+    return () => window.clearTimeout(timer);
+  }, [fetchProducts]);
+
+  const fetchTransactions = useCallback(async () => {
     try {
       setLoadingTransactions(true);
       setTransactionError("");
@@ -198,14 +162,14 @@ export default function ReportsPage() {
       });
 
       if (appliedStartDateTransaction) {
-        params.append(
+        params.set(
           "startDateTransaction",
           appliedStartDateTransaction
         );
       }
 
       if (appliedEndDateTransaction) {
-        params.append(
+        params.set(
           "endDateTransaction",
           appliedEndDateTransaction
         );
@@ -221,62 +185,35 @@ export default function ReportsPage() {
 
       const result = await response.json();
 
-      console.log(
-        "TRANSACTION REPORT:",
-        result
-      );
-
       if (!response.ok) {
         throw new Error(
-          result.message ||
-            "Gagal mengambil data transaksi"
+          result.message || "Gagal mengambil data transaksi"
         );
       }
 
       setTransactions(
-        Array.isArray(result.data)
-          ? result.data
-          : []
+        Array.isArray(result.data) ? result.data : []
       );
-
-      setTransactionPagination(
-        result.pagination || {
-          page: 1,
-          limit: transactionLimit,
-          total: 0,
-          totalPages: 0,
-        }
-      );
-    } catch (error) {
-      console.error(
-        "TRANSACTION REPORT ERROR:",
-        error
-      );
-
-      setTransactions([]);
 
       setTransactionPagination({
-        page: 1,
+        ...DEFAULT_PAGINATION,
         limit: transactionLimit,
-        total: 0,
-        totalPages: 0,
+        ...(result.pagination || {}),
       });
+    } catch (error) {
+      console.error("TRANSACTION REPORT ERROR:", error);
 
+      setTransactions([]);
+      setTransactionPagination({
+        ...DEFAULT_PAGINATION,
+        limit: transactionLimit,
+      });
       setTransactionError(
-        error.message ||
-          "Gagal mengambil data transaksi"
+        error.message || "Gagal mengambil data transaksi"
       );
     } finally {
       setLoadingTransactions(false);
     }
-  };
-
-  // =====================================================
-  // FETCH TRANSACTIONS EFFECT
-  // =====================================================
-
-  useEffect(() => {
-    fetchTransactions();
   }, [
     transactionPage,
     transactionLimit,
@@ -284,41 +221,82 @@ export default function ReportsPage() {
     appliedEndDateTransaction,
   ]);
 
-  // =====================================================
-  // USER LOGIN
-  // =====================================================
-
   useEffect(() => {
-    const storedUser =
-      localStorage.getItem("user");
+    const timer = window.setTimeout(() => {
+      fetchTransactions();
+    }, 0);
 
-    if (!storedUser) {
-      return;
-    }
+    return () => window.clearTimeout(timer);
+  }, [fetchTransactions]);
 
-    try {
-      const parsedUser =
-        JSON.parse(storedUser);
+  const filteredProducts = useMemo(() => {
+    const keyword = productSearch.trim().toLowerCase();
 
-      console.log(
-        "USER LOGIN:",
-        parsedUser
+    if (!keyword) return products;
+
+    return products.filter((product) => {
+      const searchableValues = [
+        product.id,
+        product.name,
+        product.category,
+        product.code,
+        product.status,
+      ];
+
+      return searchableValues.some((value) =>
+        String(value ?? "").toLowerCase().includes(keyword)
       );
+    });
+  }, [products, productSearch]);
 
-      setUser(parsedUser);
-    } catch (error) {
-      console.error(
-        "USER DATA ERROR:",
-        error
+  const filteredTransactions = useMemo(() => {
+    const keyword = transactionSearch.trim().toLowerCase();
+
+    if (!keyword) return transactions;
+
+    return transactions.filter((transaction) => {
+      const searchableValues = [
+        transaction.id,
+        transaction.cashier?.username,
+        transaction.paymentMethod,
+        transaction.totalAmount,
+        transaction.createdAt
+          ? formatDate(transaction.createdAt)
+          : "",
+      ];
+
+      return searchableValues.some((value) =>
+        String(value ?? "").toLowerCase().includes(keyword)
       );
+    });
+  }, [transactions, transactionSearch]);
 
-      localStorage.removeItem("user");
-    }
-  }, []);
+  const formatPrice = (price) =>
+    Number(price || 0).toLocaleString("id-ID");
 
-  // =====================================================
-  // HANDLE FILTER PRODUCT
-  // =====================================================
+  const totalProducts = filteredProducts.length;
+
+  const totalStock = filteredProducts.reduce(
+    (total, product) => total + Number(product.stock || 0),
+    0
+  );
+
+  const lowStock = filteredProducts.filter((product) => {
+    const stock = Number(product.stock || 0);
+    return stock > 0 && stock <= 30;
+  }).length;
+
+  const emptyStock = filteredProducts.filter(
+    (product) => Number(product.stock || 0) === 0
+  ).length;
+
+  const totalTransactions = filteredTransactions.length;
+
+  const totalRevenue = filteredTransactions.reduce(
+    (total, transaction) =>
+      total + Number(transaction.totalAmount || 0),
+    0
+  );
 
   const handleFilterProduct = () => {
     if (
@@ -329,166 +307,63 @@ export default function ReportsPage() {
       setProductError(
         "Tanggal mulai tidak boleh lebih besar dari tanggal akhir."
       );
-
-      setProducts([]);
-
       return;
     }
 
     setProductError("");
-
     setProductPage(1);
-
-    setAppliedStartDateProduct(
-      startDateProduct
-    );
-
-    setAppliedEndDateProduct(
-      endDateProduct
-    );
+    setAppliedStartDateProduct(startDateProduct);
+    setAppliedEndDateProduct(endDateProduct);
   };
-
-  // =====================================================
-  // HANDLE FILTER TRANSACTION
-  // =====================================================
 
   const handleFilterTransaction = () => {
     if (
       startDateTransaction &&
       endDateTransaction &&
-      startDateTransaction >
-        endDateTransaction
+      startDateTransaction > endDateTransaction
     ) {
       setTransactionError(
         "Tanggal mulai tidak boleh lebih besar dari tanggal akhir."
       );
-
-      setTransactions([]);
-
       return;
     }
 
     setTransactionError("");
-
     setTransactionPage(1);
-
-    setAppliedStartDateTransaction(
-      startDateTransaction
-    );
-
-    setAppliedEndDateTransaction(
-      endDateTransaction
-    );
+    setAppliedStartDateTransaction(startDateTransaction);
+    setAppliedEndDateTransaction(endDateTransaction);
   };
-
-  // =====================================================
-  // RESET FILTER PRODUCT
-  // =====================================================
 
   const handleResetProduct = () => {
     setStartDateProduct("");
     setEndDateProduct("");
-
     setAppliedStartDateProduct("");
     setAppliedEndDateProduct("");
-
+    setProductSearch("");
     setProductPage(1);
     setProductError("");
   };
 
-  // =====================================================
-  // RESET FILTER TRANSACTION
-  // =====================================================
-
   const handleResetTransaction = () => {
     setStartDateTransaction("");
     setEndDateTransaction("");
-
     setAppliedStartDateTransaction("");
     setAppliedEndDateTransaction("");
-
+    setTransactionSearch("");
     setTransactionPage(1);
     setTransactionError("");
   };
 
-  // =====================================================
-  // FORMAT PRICE
-  // =====================================================
-
-  const formatPrice = (price) => {
-    return Number(
-      price || 0
-    ).toLocaleString("id-ID");
-  };
-
-  // =====================================================
-  // PRODUCT SUMMARY
-  // =====================================================
-
-  const totalProducts = products.length;
-
-  const totalStock = products.reduce(
-    (total, product) =>
-      total +
-      Number(product.stock || 0),
-    0
-  );
-
-  const readyStock = products.filter(
-    (product) =>
-      Number(product.stock || 0) > 30
-  ).length;
-
-  const lowStock = products.filter(
-    (product) =>
-      Number(product.stock || 0) > 0 &&
-      Number(product.stock || 0) <= 30
-  ).length;
-
-  const emptyStock = products.filter(
-    (product) =>
-      Number(product.stock || 0) === 0
-  ).length;
-
-  // =====================================================
-  // TRANSACTION SUMMARY
-  // =====================================================
-
-  const totalTransactions =
-    transactions.length;
-
-  const totalRevenue =
-    transactions.reduce(
-      (total, transaction) =>
-        total +
-        Number(
-          transaction.totalAmount || 0
-        ),
-      0
-    );
-
-  // =====================================================
-  // PRINT
-  // =====================================================
-
   const handlePrint = (type) => {
-    const params =
-      new URLSearchParams();
-
+    const params = new URLSearchParams();
     params.set("type", type);
 
     if (appliedStartDateProduct) {
-      params.set(
-        "startDateProduct",
-        appliedStartDateProduct
-      );
+      params.set("startDateProduct", appliedStartDateProduct);
     }
 
     if (appliedEndDateProduct) {
-      params.set(
-        "endDateProduct",
-        appliedEndDateProduct
-      );
+      params.set("endDateProduct", appliedEndDateProduct);
     }
 
     if (appliedStartDateTransaction) {
@@ -505,319 +380,167 @@ export default function ReportsPage() {
       );
     }
 
-    const url =
-      `/api/v1/reports/pdf?${params.toString()}`;
-
     window.open(
-      url,
+      `/api/v1/reports/pdf?${params.toString()}`,
       "_blank",
       "noopener,noreferrer"
     );
   };
 
-  // =====================================================
-  // LOGOUT
-  // =====================================================
-
   const handleLogout = () => {
     localStorage.removeItem("token");
     localStorage.removeItem("user");
-
-    window.location.href =
-      "/auth/login";
+    router.replace("/auth/login");
   };
-
-  // =====================================================
-  // RENDER
-  // =====================================================
 
   return (
     <div className="app-shell">
-      {/* SIDEBAR */}
-
       <div className={styles.noPrint}>
-        <Sidebar
-          role={
-            user?.role || "cashier"
-          }
-        />
+        <Sidebar role={user?.role || "cashier"} />
       </div>
 
       <div className="app-main">
-        {/* NAVBAR */}
-
         <div className={styles.noPrint}>
           <Navbar
             storeName="Toko Iqbal"
-            userName={
-              user?.username || "User"
-            }
-            userRole={
-              user?.role || "cashier"
-            }
+            userName={user?.username || "User"}
+            userRole={user?.role || "cashier"}
             onLogout={handleLogout}
           />
         </div>
 
-        <main
-          className={styles.container}
-        >
-          {/* =====================================================
-              HEADER
-          ===================================================== */}
-
+        <main className={styles.container}>
           <div className={styles.header}>
             <div>
-              <h1
-                className={styles.title}
-              >
-                Laporan
-              </h1>
-
-              <p
-                className={
-                  styles.subtitle
-                }
-              >
-                Laporan produk dan
-                transaksi Toko Iqbal
+              <h1 className={styles.title}>Laporan</h1>
+              <p className={styles.subtitle}>
+                Laporan produk dan transaksi Toko Iqbal
               </p>
             </div>
 
             <button
               type="button"
-              className={
-                styles.printButton
-              }
-              onClick={() =>
-                handlePrint("all")
-              }
+              className={styles.printButton}
+              onClick={() => handlePrint("all")}
             >
               🖨️ Print Laporan
             </button>
           </div>
 
-          {/* =====================================================
-              LAPORAN PRODUK
-          ===================================================== */}
-
-          <section
-            className={styles.section}
-          >
-            <div
-              className={
-                styles.sectionHeader
-              }
-            >
+          <section className={styles.section}>
+            <div className={styles.sectionHeader}>
               <div>
-                <h2>
-                  Laporan Produk
-                </h2>
-
-                <p>
-                  Ringkasan produk
-                  dan persediaan
-                </p>
+                <h2>Laporan Produk</h2>
+                <p>Ringkasan produk dan persediaan</p>
               </div>
 
               <button
                 type="button"
-                className={
-                  styles.printButton
-                }
-                onClick={() =>
-                  handlePrint(
-                    "product"
-                  )
-                }
+                className={styles.printButton}
+                onClick={() => handlePrint("product")}
               >
                 🖨️ Print Produk
               </button>
             </div>
 
-            {/* FILTER PRODUK */}
-
-            <div
-              className={
-                styles.toolbar
-              }
-            >
-              <div
-                className={
-                  styles.filterContainer
-                }
-              >
-                <div
-                  className={
-                    styles.filterGroup
-                  }
-                >
+            <div className={styles.toolbar}>
+              <div className={styles.filterContainer}>
+                <div className={styles.filterGroup}>
                   <label htmlFor="startDateProduct">
                     Dari tanggal
                   </label>
-
                   <input
                     id="startDateProduct"
                     type="date"
-                    value={
-                      startDateProduct
-                    }
-                    onChange={(e) =>
-                      setStartDateProduct(
-                        e.target.value
-                      )
+                    value={startDateProduct}
+                    onChange={(event) =>
+                      setStartDateProduct(event.target.value)
                     }
                   />
                 </div>
 
-                <div
-                  className={
-                    styles.filterGroup
-                  }
-                >
+                <div className={styles.filterGroup}>
                   <label htmlFor="endDateProduct">
                     Sampai tanggal
                   </label>
-
                   <input
                     id="endDateProduct"
                     type="date"
-                    value={
-                      endDateProduct
-                    }
-                    onChange={(e) =>
-                      setEndDateProduct(
-                        e.target.value
-                      )
+                    value={endDateProduct}
+                    onChange={(event) =>
+                      setEndDateProduct(event.target.value)
                     }
                   />
                 </div>
 
                 <button
                   type="button"
-                  className={
-                    styles.filterButton
-                  }
-                  onClick={
-                    handleFilterProduct
-                  }
+                  className={styles.filterButton}
+                  onClick={handleFilterProduct}
                 >
                   Filter
                 </button>
 
                 <button
                   type="button"
-                  className={
-                    styles.resetButton
-                  }
-                  onClick={
-                    handleResetProduct
-                  }
+                  className={styles.resetButton}
+                  onClick={handleResetProduct}
                 >
                   Reset
                 </button>
               </div>
 
               <input
-                type="text"
-                className={
-                  styles.searchInput
-                }
+                type="search"
+                className={styles.searchInput}
                 placeholder="Cari produk..."
-                value={search}
-                onChange={(e) =>
-                  setSearch(
-                    e.target.value
-                  )
+                aria-label="Cari produk"
+                value={productSearch}
+                onChange={(event) =>
+                  setProductSearch(event.target.value)
                 }
               />
             </div>
 
-            {/* CARD PRODUK */}
-
-            <div
-              className={
-                styles.cardsProduct
-              }
-            >
-              <div
-                className={
-                  styles.cardProduct
-                }
-              >
-                <span>
-                  Total Produk
-                </span>
-
+            <div className={styles.cardsProduct}>
+              <div className={styles.cardProduct}>
+                <span>Total Produk</span>
                 <strong>
                   {loadingProducts ? (
-                    <Loading
-                      text=""
-                      size="small"
-                    />
+                    <Loading text="" size="small" />
                   ) : (
                     totalProducts
                   )}
                 </strong>
               </div>
 
-              <div
-                className={
-                  styles.cardProduct
-                }
-              >
-                <span>
-                  Total Stock
-                </span>
-
+              <div className={styles.cardProduct}>
+                <span>Total Stok</span>
                 <strong>
                   {loadingProducts ? (
-                    <Loading
-                      text=""
-                      size="small"
-                    />
+                    <Loading text="" size="small" />
                   ) : (
                     totalStock
                   )}
                 </strong>
               </div>
 
-              <div
-                className={
-                  styles.cardProduct
-                }
-              >
-                <span>
-                  Stock Menipis
-                </span>
-
+              <div className={styles.cardProduct}>
+                <span>Stok Menipis</span>
                 <strong>
                   {loadingProducts ? (
-                    <Loading
-                      text=""
-                      size="small"
-                    />
+                    <Loading text="" size="small" />
                   ) : (
                     lowStock
                   )}
                 </strong>
               </div>
 
-              <div
-                className={
-                  styles.cardProduct
-                }
-              >
-                <span>
-                  Stock Habis
-                </span>
-
+              <div className={styles.cardProduct}>
+                <span>Stok Habis</span>
                 <strong>
                   {loadingProducts ? (
-                    <Loading
-                      text=""
-                      size="small"
-                    />
+                    <Loading text="" size="small" />
                   ) : (
                     emptyStock
                   )}
@@ -825,42 +548,20 @@ export default function ReportsPage() {
               </div>
             </div>
 
-            {/* ERROR PRODUK */}
-
             {productError && (
-              <div
-                className={
-                  styles.error
-                }
-              >
-                {productError}
-              </div>
+              <div className={styles.error}>{productError}</div>
             )}
 
-            {/* TABLE PRODUK */}
-
             {loadingProducts ? (
-              <div
-                className={
-                  styles.message
-                }
-              >
+              <div className={styles.message}>
                 <Loading
                   text="Memuat data produk..."
                   size="medium"
                 />
               </div>
             ) : !productError ? (
-              <div
-                className={
-                  styles.tableWrapper
-                }
-              >
-                <table
-                  className={
-                    styles.table
-                  }
-                >
+              <div className={styles.tableWrapper}>
+                <table className={styles.table}>
                   <thead>
                     <tr>
                       <th>No.</th>
@@ -868,179 +569,89 @@ export default function ReportsPage() {
                       <th>Produk</th>
                       <th>Kategori</th>
                       <th>Harga</th>
-                      <th>
-                        Stock Terjual
-                      </th>
-                      <th>
-                        Stock Tersisa
-                      </th>
+                      <th>Stok Terjual</th>
+                      <th>Stok Tersisa</th>
                       <th>Status</th>
                     </tr>
                   </thead>
 
                   <tbody>
-                    {products.length ===
-                    0 ? (
+                    {filteredProducts.length === 0 ? (
                       <tr>
-                        <td
-                          colSpan="8"
-                          className={
-                            styles.empty
-                          }
-                        >
-                          Data produk tidak
-                          ada pada tanggal
-                          yang dipilih.
+                        <td colSpan={8} className={styles.empty}>
+                          {productSearch
+                            ? "Produk tidak ditemukan."
+                            : "Data produk tidak ada pada tanggal yang dipilih."}
                         </td>
                       </tr>
                     ) : (
-                      products.map(
-                        (
-                          product,
-                          index
-                        ) => (
-                          <tr
-                            key={
-                              product.id
-                            }
-                          >
+                      filteredProducts.map((product, index) => {
+                        const stock = Number(product.stock || 0);
+
+                        return (
+                          <tr key={product.id}>
                             <td>
-                              {(productPage -
-                                1) *
-                                productLimit +
+                              {(productPage - 1) * productLimit +
                                 index +
                                 1}
                             </td>
-
+                            <td>{product.id}</td>
                             <td>
-                              {
-                                product.id
-                              }
+                              <strong>{product.name}</strong>
                             </td>
-
                             <td>
-                              <strong>
-                                {
-                                  product.name
-                                }
-                              </strong>
+                              {product.category || "Tanpa kategori"}
                             </td>
-
+                            <td>Rp {formatPrice(product.price)}</td>
+                            <td>{product.soldStock || 0}</td>
+                            <td>{stock}</td>
                             <td>
-                              {product.category ||
-                                "Tanpa kategori"}
-                            </td>
-
-                            <td>
-                              Rp{" "}
-                              {formatPrice(
-                                product.price
-                              )}
-                            </td>
-
-                            <td>
-                              {product.soldStock ||
-                                0}
-                            </td>
-
-                            <td>
-                              {
-                                product.stock
-                              }
-                            </td>
-
-                            <td>
-                              {Number(
-                                product.stock
-                              ) ===
-                              0 ? (
-                                <span
-                                  className={
-                                    styles.danger
-                                  }
-                                >
+                              {stock === 0 ? (
+                                <span className={styles.danger}>
                                   Stok Habis
                                 </span>
-                              ) : Number(
-                                  product.stock
-                                ) <=
-                                30 ? (
-                                <span
-                                  className={
-                                    styles.warning
-                                  }
-                                >
+                              ) : stock <= 30 ? (
+                                <span className={styles.warning}>
                                   Stok Menipis
                                 </span>
                               ) : (
-                                <span
-                                  className={
-                                    styles.success
-                                  }
-                                >
+                                <span className={styles.success}>
                                   Tersedia
                                 </span>
                               )}
                             </td>
                           </tr>
-                        )
-                      )
+                        );
+                      })
                     )}
                   </tbody>
                 </table>
               </div>
             ) : null}
 
-            {/* PAGINATION PRODUK */}
-
-            <div
-              className={
-                styles.pagination
-              }
-            >
+            <div className={styles.pagination}>
               <button
                 type="button"
                 onClick={() =>
-                  setProductPage(
-                    (prev) =>
-                      Math.max(
-                        prev - 1,
-                        1
-                      )
-                  )
+                  setProductPage((page) => Math.max(page - 1, 1))
                 }
-                disabled={
-                  productPage === 1
-                }
+                disabled={productPage <= 1 || loadingProducts}
               >
                 Previous
               </button>
 
               <span>
-                Halaman{" "}
-                {
-                  productPagination.page
-                }{" "}
-                dari{" "}
-                {
-                  productPagination.totalPages ||
-                  1
-                }
+                Halaman {productPagination.page || productPage} dari{" "}
+                {productPagination.totalPages || 1}
               </span>
 
               <button
                 type="button"
-                onClick={() =>
-                  setProductPage(
-                    (prev) =>
-                      prev + 1
-                  )
-                }
+                onClick={() => setProductPage((page) => page + 1)}
                 disabled={
-                  productPagination.totalPages ===
-                    0 ||
-                  productPage >=
-                    productPagination.totalPages
+                  loadingProducts ||
+                  productPagination.totalPages === 0 ||
+                  productPage >= productPagination.totalPages
                 }
               >
                 Next
@@ -1048,233 +659,121 @@ export default function ReportsPage() {
             </div>
           </section>
 
-          {/* =====================================================
-              LAPORAN TRANSAKSI
-          ===================================================== */}
-
-          <section
-            className={styles.section}
-          >
-            <div
-              className={
-                styles.sectionHeader
-              }
-            >
+          <section className={styles.section}>
+            <div className={styles.sectionHeader}>
               <div>
-                <h2>
-                  Laporan Transaksi
-                </h2>
-
-                <p>
-                  Ringkasan transaksi
-                  penjualan
-                </p>
+                <h2>Laporan Transaksi</h2>
+                <p>Ringkasan transaksi penjualan</p>
               </div>
 
               <button
                 type="button"
-                className={
-                  styles.printButton
-                }
-                onClick={() =>
-                  handlePrint(
-                    "transaction"
-                  )
-                }
+                className={styles.printButton}
+                onClick={() => handlePrint("transaction")}
               >
                 🖨️ Print Transaksi
               </button>
             </div>
 
-            {/* FILTER TRANSAKSI */}
-
-            <div
-              className={
-                styles.toolbar
-              }
-            >
-              <div
-                className={
-                  styles.filterContainer
-                }
-              >
-                <div
-                  className={
-                    styles.filterGroup
-                  }
-                >
+            <div className={styles.toolbar}>
+              <div className={styles.filterContainer}>
+                <div className={styles.filterGroup}>
                   <label htmlFor="startDateTransaction">
                     Dari tanggal
                   </label>
-
                   <input
                     id="startDateTransaction"
                     type="date"
-                    value={
-                      startDateTransaction
-                    }
-                    onChange={(e) =>
-                      setStartDateTransaction(
-                        e.target.value
-                      )
+                    value={startDateTransaction}
+                    onChange={(event) =>
+                      setStartDateTransaction(event.target.value)
                     }
                   />
                 </div>
 
-                <div
-                  className={
-                    styles.filterGroup
-                  }
-                >
+                <div className={styles.filterGroup}>
                   <label htmlFor="endDateTransaction">
                     Sampai tanggal
                   </label>
-
                   <input
                     id="endDateTransaction"
                     type="date"
-                    value={
-                      endDateTransaction
-                    }
-                    onChange={(e) =>
-                      setEndDateTransaction(
-                        e.target.value
-                      )
+                    value={endDateTransaction}
+                    onChange={(event) =>
+                      setEndDateTransaction(event.target.value)
                     }
                   />
                 </div>
 
                 <button
                   type="button"
-                  className={
-                    styles.filterButton
-                  }
-                  onClick={
-                    handleFilterTransaction
-                  }
+                  className={styles.filterButton}
+                  onClick={handleFilterTransaction}
                 >
                   Filter
                 </button>
 
                 <button
                   type="button"
-                  className={
-                    styles.resetButton
-                  }
-                  onClick={
-                    handleResetTransaction
-                  }
+                  className={styles.resetButton}
+                  onClick={handleResetTransaction}
                 >
                   Reset
                 </button>
               </div>
 
               <input
-                type="text"
-                className={
-                  styles.searchInput
-                }
+                type="search"
+                className={styles.searchInput}
                 placeholder="Cari transaksi..."
-                value={search}
-                onChange={(e) =>
-                  setSearch(
-                    e.target.value
-                  )
+                aria-label="Cari transaksi"
+                value={transactionSearch}
+                onChange={(event) =>
+                  setTransactionSearch(event.target.value)
                 }
               />
             </div>
 
-            {/* CARD TRANSAKSI */}
-
-            <div
-              className={
-                styles.cardsTransaction
-              }
-            >
-              <div
-                className={
-                  styles.cardTransaction
-                }
-              >
-                <span>
-                  Total Transaksi
-                </span>
-
+            <div className={styles.cardsTransaction}>
+              <div className={styles.cardTransaction}>
+                <span>Total Transaksi</span>
                 <strong>
                   {loadingTransactions ? (
-                    <Loading
-                      text=""
-                      size="small"
-                    />
+                    <Loading text="" size="small" />
                   ) : (
                     totalTransactions
                   )}
                 </strong>
               </div>
 
-              <div
-                className={
-                  styles.cardTransaction
-                }
-              >
-                <span>
-                  Pendapatan
-                </span>
-
+              <div className={styles.cardTransaction}>
+                <span>Pendapatan</span>
                 <strong>
                   {loadingTransactions ? (
-                    <Loading
-                      text=""
-                      size="small"
-                    />
+                    <Loading text="" size="small" />
                   ) : (
-                    <>
-                      Rp{" "}
-                      {formatPrice(
-                        totalRevenue
-                      )}
-                    </>
+                    <>Rp {formatPrice(totalRevenue)}</>
                   )}
                 </strong>
               </div>
             </div>
 
-            {/* ERROR TRANSAKSI */}
-
             {transactionError && (
-              <div
-                className={
-                  styles.error
-                }
-              >
+              <div className={styles.error}>
                 {transactionError}
               </div>
             )}
 
-            {/* TABLE TRANSAKSI */}
-
             {loadingTransactions ? (
-              <div
-                className={
-                  styles.message
-                }
-              >
+              <div className={styles.message}>
                 <Loading
                   text="Memuat data transaksi..."
                   size="medium"
                 />
               </div>
             ) : !transactionError ? (
-              <div
-                className={
-                  styles.tableWrapper
-                }
-              >
-                <table
-                  className={
-                    styles.table
-                  }
-                >
+              <div className={styles.tableWrapper}>
+                <table className={styles.table}>
                   <thead>
                     <tr>
                       <th>No.</th>
@@ -1287,58 +786,33 @@ export default function ReportsPage() {
                   </thead>
 
                   <tbody>
-                    {transactions.length ===
-                    0 ? (
+                    {filteredTransactions.length === 0 ? (
                       <tr>
-                        <td
-                          colSpan="6"
-                          className={
-                            styles.empty
-                          }
-                        >
-                          Data transaksi tidak
-                          ada pada tanggal
-                          yang dipilih.
+                        <td colSpan={6} className={styles.empty}>
+                          {transactionSearch
+                            ? "Transaksi tidak ditemukan."
+                            : "Data transaksi tidak ada pada tanggal yang dipilih."}
                         </td>
                       </tr>
                     ) : (
-                      transactions.map(
-                        (
-                          transaction,
-                          index
-                        ) => (
-                          <tr
-                            key={
-                              transaction.id
-                            }
-                          >
+                      filteredTransactions.map(
+                        (transaction, index) => (
+                          <tr key={transaction.id}>
                             <td>
-                              {(transactionPage -
-                                1) *
+                              {(transactionPage - 1) *
                                 transactionLimit +
                                 index +
                                 1}
                             </td>
-
+                            <td>{transaction.id}</td>
                             <td>
-                              {
-                                transaction.id
-                              }
+                              {transaction.createdAt
+                                ? formatDate(transaction.createdAt)
+                                : "-"}
                             </td>
-
                             <td>
-                              {formatDate(
-                                transaction.createdAt
-                              )}
+                              {transaction.cashier?.username || "-"}
                             </td>
-
-                            <td>
-                              {transaction
-                                .cashier
-                                ?.username ||
-                                "-"}
-                            </td>
-
                             <td>
                               <strong>
                                 Rp{" "}
@@ -1347,12 +821,8 @@ export default function ReportsPage() {
                                 )}
                               </strong>
                             </td>
-
                             <td>
-                              {
-                                transaction.paymentMethod ||
-                                "-"
-                              }
+                              {transaction.paymentMethod || "-"}
                             </td>
                           </tr>
                         )
@@ -1363,55 +833,34 @@ export default function ReportsPage() {
               </div>
             ) : null}
 
-            {/* PAGINATION TRANSAKSI */}
-
-            <div
-              className={
-                styles.pagination
-              }
-            >
+            <div className={styles.pagination}>
               <button
                 type="button"
                 onClick={() =>
-                  setTransactionPage(
-                    (prev) =>
-                      Math.max(
-                        prev - 1,
-                        1
-                      )
+                  setTransactionPage((page) =>
+                    Math.max(page - 1, 1)
                   )
                 }
                 disabled={
-                  transactionPage ===
-                  1
+                  transactionPage <= 1 || loadingTransactions
                 }
               >
                 Previous
               </button>
 
               <span>
-                Halaman{" "}
-                {
-                  transactionPagination.page
-                }{" "}
-                dari{" "}
-                {
-                  transactionPagination.totalPages ||
-                  1
-                }
+                Halaman {transactionPagination.page || transactionPage}{" "}
+                dari {transactionPagination.totalPages || 1}
               </span>
 
               <button
                 type="button"
                 onClick={() =>
-                  setTransactionPage(
-                    (prev) =>
-                      prev + 1
-                  )
+                  setTransactionPage((page) => page + 1)
                 }
                 disabled={
-                  transactionPagination.totalPages ===
-                    0 ||
+                  loadingTransactions ||
+                  transactionPagination.totalPages === 0 ||
                   transactionPage >=
                     transactionPagination.totalPages
                 }

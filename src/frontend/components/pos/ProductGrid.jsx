@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import Input from "../ui/Input";
+import Image from "next/image";
 import "../../css/ProductGrid.css";
 
 /**
@@ -61,7 +62,7 @@ export default function ProductGrid({ products = [], onAddToCart }) {
             >
               <div className="product-card-image">
                 {product.image ? (
-                  <img src={product.image} alt={product.name} />
+                  <Image src={product.image} alt={product.name} width={300} height={300} unoptimized />
                 ) : (
                   <span className="product-card-placeholder">
                     {product.name.charAt(0)}

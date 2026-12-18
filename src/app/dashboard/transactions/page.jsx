@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Swal from "sweetalert2";
 import { toast } from "react-toastify";
@@ -27,7 +27,7 @@ export default function TransactionPage() {
 
   const [page, setPage] = useState(1);
 
-  const [limit, setLimit] = useState(10);
+  const limit = 10;
 
   const [pagination, setPagination] = useState({
     total: 0,
@@ -40,18 +40,27 @@ export default function TransactionPage() {
   const [endDateTransaction, setEndDateTransaction] =
     useState("");
 
-  // Untuk membedakan request pertama dengan request berikutnya
-  const firstRender = useRef(true);
+  const [appliedStartDateTransaction, setAppliedStartDateTransaction] =
+    useState("");
+
+  const [appliedEndDateTransaction, setAppliedEndDateTransaction] =
+    useState("");
+
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const hasLoadedRef = useRef(false);
+
+  const pendingSuccessToastRef = useRef("");
 
   // =====================================================
   // FETCH TRANSACTIONS
   // =====================================================
 
-  const fetchTransactions = async ({
+  const fetchTransactions = useCallback(async ({
     initial = false,
-    currentPage = page,
-    currentStartDateTransaction = startDateTransaction,
-    currentEndDateTransaction = endDateTransaction,
+    currentPage = 1,
+    currentStartDateTransaction = "",
+    currentEndDateTransaction = "",
     showSuccessToast = false,
     successMessage = "",
   } = {}) => {
@@ -70,17 +79,11 @@ export default function TransactionPage() {
       });
 
       if (currentStartDateTransaction) {
-        params.append(
-          "startDateTransaction",
-          currentStartDateTransaction
-        );
+        params.set("startDateTransaction", currentStartDateTransaction);
       }
 
       if (currentEndDateTransaction) {
-        params.append(
-          "endDateTransaction",
-          currentEndDateTransaction
-        );
+        params.set("endDateTransaction", currentEndDateTransaction);
       }
 
       const response = await fetch(
@@ -92,17 +95,15 @@ export default function TransactionPage() {
         }
       );
 
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         throw new Error(
-          result.message ||
-            "Gagal mengambil data transaksi"
+          result.message || "Gagal mengambil data transaksi"
         );
       }
 
-      setTransactions(result.data || []);
-
+      setTransactions(Array.isArray(result.data) ? result.data : []);
       setPagination(
         result.pagination || {
           page: currentPage,
@@ -112,15 +113,11 @@ export default function TransactionPage() {
         }
       );
 
-      // Toast hanya jika diminta
       if (showSuccessToast && successMessage) {
         toast.success(successMessage);
       }
     } catch (error) {
-      console.error(
-        "FETCH TRANSACTIONS ERROR:",
-        error
-      );
+      console.error("FETCH TRANSACTIONS ERROR:", error);
 
       const message =
         error instanceof Error
@@ -128,44 +125,50 @@ export default function TransactionPage() {
           : "Gagal mengambil data transaksi";
 
       setError(message);
-
       toast.error(message);
     } finally {
-      if (initial) {
-        setLoading(false);
-      } else {
-        setTableLoading(false);
-      }
+      setLoading(false);
+      setTableLoading(false);
     }
-  };
+  }, [limit]);
 
   // =====================================================
-  // INITIAL FETCH + PAGINATION
+  // INITIAL FETCH + PAGINATION + APPLIED FILTERS
   // =====================================================
 
   useEffect(() => {
-    if (firstRender.current) {
-      firstRender.current = false;
+    const initial = !hasLoadedRef.current;
+
+    const timer = setTimeout(() => {
+      hasLoadedRef.current = true;
+
+      const successMessage = pendingSuccessToastRef.current;
+      pendingSuccessToastRef.current = "";
 
       fetchTransactions({
-        initial: true,
+        initial,
+        currentPage: page,
+        currentStartDateTransaction: appliedStartDateTransaction,
+        currentEndDateTransaction: appliedEndDateTransaction,
+        showSuccessToast: Boolean(successMessage),
+        successMessage,
       });
+    }, 0);
 
-      return;
-    }
-
-    // Perubahan page hanya refresh table
-    fetchTransactions({
-      initial: false,
-    });
-  }, [page]);
+    return () => clearTimeout(timer);
+  }, [
+    page,
+    appliedStartDateTransaction,
+    appliedEndDateTransaction,
+    reloadKey,
+    fetchTransactions,
+  ]);
 
   // =====================================================
   // FILTER
   // =====================================================
 
   const handleFilter = () => {
-    // Validasi tanggal
     if (
       startDateTransaction &&
       endDateTransaction &&
@@ -174,31 +177,18 @@ export default function TransactionPage() {
       toast.warning(
         "Tanggal mulai tidak boleh lebih besar dari tanggal akhir."
       );
-
       return;
     }
 
-    // Kalau sedang di halaman selain 1,
-    // kembalikan ke halaman 1.
-    //
-    // useEffect [page] akan melakukan fetch.
+    setAppliedStartDateTransaction(startDateTransaction);
+    setAppliedEndDateTransaction(endDateTransaction);
+    pendingSuccessToastRef.current = "Filter transaksi berhasil diterapkan.";
+
     if (page !== 1) {
       setPage(1);
-      return;
     }
 
-    // Kalau sudah halaman 1,
-    // langsung refresh table.
-    fetchTransactions({
-      initial: false,
-      currentPage: 1,
-      currentStartDateTransaction:
-        startDateTransaction,
-      currentEndDateTransaction:
-        endDateTransaction,
-      showSuccessToast: true,
-      successMessage: "Filter transaksi berhasil diterapkan.",
-    });
+    setReloadKey((previous) => previous + 1);
   };
 
   // =====================================================
@@ -208,25 +198,15 @@ export default function TransactionPage() {
   const handleResetFilter = () => {
     setStartDateTransaction("");
     setEndDateTransaction("");
+    setAppliedStartDateTransaction("");
+    setAppliedEndDateTransaction("");
+    pendingSuccessToastRef.current = "Filter transaksi berhasil direset.";
 
     if (page !== 1) {
       setPage(1);
-
-      toast.info("Filter transaksi telah direset.");
-
-      return;
     }
 
-    // Karena state masih belum tentu berubah saat fungsi ini
-    // dijalankan, kirim value kosong secara langsung.
-    fetchTransactions({
-      initial: false,
-      currentPage: 1,
-      currentStartDateTransaction: "",
-      currentEndDateTransaction: "",
-      showSuccessToast: true,
-      successMessage: "Filter transaksi berhasil direset.",
-    });
+    setReloadKey((previous) => previous + 1);
   };
 
   // =====================================================
@@ -234,11 +214,8 @@ export default function TransactionPage() {
   // =====================================================
 
   const handleRefresh = () => {
-    fetchTransactions({
-      initial: false,
-      showSuccessToast: true,
-      successMessage: "Data transaksi berhasil diperbarui.",
-    });
+    pendingSuccessToastRef.current = "Data transaksi berhasil diperbarui.";
+    setReloadKey((previous) => previous + 1);
   };
 
   // =====================================================
@@ -308,8 +285,7 @@ export default function TransactionPage() {
         }
       );
 
-      const result =
-        await response.json();
+      const result = await response.json().catch(() => ({}));
 
       if (!response.ok) {
         throw new Error(
@@ -318,17 +294,13 @@ export default function TransactionPage() {
         );
       }
 
-      setTransactions((prev) =>
-        prev.filter(
-          (transaction) =>
-            transaction.id !== id
-        )
-      );
+      toast.success("Transaksi berhasil dihapus.");
 
-      // Toast sukses
-      toast.success(
-        "Transaksi berhasil dihapus."
-      );
+      if (transactions.length <= 1 && page > 1) {
+        setPage((previous) => Math.max(1, previous - 1));
+      } else {
+        setReloadKey((previous) => previous + 1);
+      }
     } catch (error) {
       console.error(
         "DELETE TRANSACTION ERROR:",
@@ -426,7 +398,7 @@ export default function TransactionPage() {
       <div className={styles.summary}>
         <div className={styles.summaryCard}>
           <span>
-            Total Transaksi
+            Transaksi di Halaman Ini
           </span>
 
           <strong>
@@ -436,7 +408,7 @@ export default function TransactionPage() {
 
         <div className={styles.summaryCard}>
           <span>
-            Total Penjualan
+            Penjualan di Halaman Ini
           </span>
 
           <strong>
@@ -571,7 +543,7 @@ export default function TransactionPage() {
                   >
 
                     <td>
-                      {index + 1}
+                      {(page - 1) * limit + index + 1}
                     </td>
 
                     <td>
@@ -685,7 +657,7 @@ export default function TransactionPage() {
         <button
           type="button"
           onClick={() =>
-            setPage((prev) => prev - 1)
+            setPage((prev) => Math.max(1, prev - 1))
           }
           disabled={
             page === 1 || tableLoading
@@ -702,7 +674,7 @@ export default function TransactionPage() {
         <button
           type="button"
           onClick={() =>
-            setPage((prev) => prev + 1)
+            setPage((prev) => Math.min(pagination.totalPages, prev + 1))
           }
           disabled={
             page === pagination.totalPages ||

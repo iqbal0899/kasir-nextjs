@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "react-toastify";
+import Image from "next/image";
 
 import { createProduct } from "@/frontend/services/productApi";
 import Loading from "@/frontend/components/ui/Loading";
@@ -396,12 +397,15 @@ export default function ProductsPage() {
                 Preview Gambar:
               </p>
 
-              <img
+              <Image
                 src={preview}
                 alt={
                   form.name ||
                   "Preview produk"
                 }
+                width={400}
+                height={400}
+                unoptimized
               />
             </div>
           )}

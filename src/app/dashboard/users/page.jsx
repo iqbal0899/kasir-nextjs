@@ -12,20 +12,18 @@ export default async function UsersPage() {
     redirect("/login");
   }
 
+  let user;
+
   try {
-    const user = jwt.verify(
-      token,
-      process.env.JWT_SECRET
-    );
-
-    if (!["super_admin", "admin"].includes(user.role)) {
-      redirect("/dashboard");
-    }
-
-    return <UsersPageClient />;
+    user = jwt.verify(token, process.env.JWT_SECRET);
   } catch (error) {
     console.error("USER AUTH ERROR:", error);
-
     redirect("/login");
   }
+
+  if (!["super_admin", "admin"].includes(user.role)) {
+    redirect("/dashboard");
+  }
+
+  return <UsersPageClient />;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "react-toastify";
 import styles from "@/frontend/css/auditLogs.module.css";
 import {
@@ -32,48 +32,31 @@ export default function AuditLogsPage() {
   const [page, setPage] = useState(1);
   const limit = 10;
 
-  // =====================================================
-  // FETCH AUDIT LOGS
-  // =====================================================
-
-  const fetchAuditLogs = async (isRefresh = false) => {
+  const fetchAuditLogs = useCallback(async (isRefresh = false) => {
     try {
       if (isRefresh) {
         setRefreshing(true);
-      } else {
-        setLoading(true);
       }
 
-      const response = await fetch(
-        "/api/v1/audit-logs",
-        {
-          method: "GET",
-          headers: {
-            "Content-Type": "application/json",
-          },
-          cache: "no-store",
-        }
-      );
+      const response = await fetch("/api/v1/audit-logs", {
+        method: "GET",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        cache: "no-store",
+      });
 
       const result = await response.json();
 
       if (!response.ok || !result.success) {
         throw new Error(
-          result.message ||
-            "Gagal mengambil data audit logs"
+          result.message || "Gagal mengambil data audit logs"
         );
       }
 
-      setLogs(
-        Array.isArray(result.data)
-          ? result.data
-          : []
-      );
+      setLogs(Array.isArray(result.data) ? result.data : []);
     } catch (error) {
-      console.error(
-        "FETCH AUDIT LOGS ERROR:",
-        error
-      );
+      console.error("FETCH AUDIT LOGS ERROR:", error);
 
       toast.error(
         error instanceof Error
@@ -84,111 +67,52 @@ export default function AuditLogsPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
-
-  // =====================================================
-  // INITIAL FETCH
-  // =====================================================
-
-  useEffect(() => {
-    fetchAuditLogs();
   }, []);
 
-  // =====================================================
-  // ACTION OPTIONS
-  // =====================================================
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      fetchAuditLogs();
+    }, 0);
+
+    return () => clearTimeout(timer);
+  }, [fetchAuditLogs]);
 
   const actionOptions = useMemo(() => {
     const actions = logs
-      .map((log) =>
-        String(log.action || "").trim()
-      )
+      .map((log) => String(log.action || "").trim())
       .filter(Boolean);
 
-    return [...new Set(actions)].sort(
-      (a, b) => a.localeCompare(b)
-    );
+    return [...new Set(actions)].sort((a, b) => a.localeCompare(b));
   }, [logs]);
-
-  // =====================================================
-  // ROLE OPTIONS
-  // =====================================================
 
   const roleOptions = useMemo(() => {
     const roles = logs
-      .map((log) =>
-        String(log.role || "").trim()
-      )
+      .map((log) => String(log.role || "").trim())
       .filter(Boolean);
 
-    return [...new Set(roles)].sort(
-      (a, b) => a.localeCompare(b)
-    );
+    return [...new Set(roles)].sort((a, b) => a.localeCompare(b));
   }, [logs]);
 
-  // =====================================================
-  // FILTER
-  // =====================================================
-
   const filteredLogs = useMemo(() => {
-    const keyword =
-      search.trim().toLowerCase();
-
-    const selectedAction =
-      actionFilter
-        .trim()
-        .toUpperCase();
-
-    const selectedRole =
-      roleFilter
-        .trim()
-        .toLowerCase();
+    const keyword = search.trim().toLowerCase();
+    const selectedAction = actionFilter.trim().toUpperCase();
+    const selectedRole = roleFilter.trim().toLowerCase();
 
     return logs.filter((log) => {
-      // -----------------------------------------------
-      // SEARCH
-      // -----------------------------------------------
-
       const matchesSearch =
         !keyword ||
-        String(log.username || "")
-          .toLowerCase()
-          .includes(keyword) ||
-        String(log.action || "")
-          .toLowerCase()
-          .includes(keyword) ||
-        String(log.description || "")
-          .toLowerCase()
-          .includes(keyword) ||
-        String(log.ipAddress || "")
-          .toLowerCase()
-          .includes(keyword);
-
-      // -----------------------------------------------
-      // ACTION
-      // -----------------------------------------------
+        String(log.username || "").toLowerCase().includes(keyword) ||
+        String(log.action || "").toLowerCase().includes(keyword) ||
+        String(log.description || "").toLowerCase().includes(keyword) ||
+        String(log.ipAddress || "").toLowerCase().includes(keyword);
 
       const matchesAction =
         !selectedAction ||
-        String(log.action || "")
-          .trim()
-          .toUpperCase() ===
-          selectedAction;
-
-      // -----------------------------------------------
-      // ROLE
-      // -----------------------------------------------
+        String(log.action || "").trim().toUpperCase() === selectedAction;
 
       const matchesRole =
         !selectedRole ||
-        String(log.role || "")
-          .trim()
-          .toLowerCase() ===
-          selectedRole;
-
-      // -----------------------------------------------
-      // DATE
-      // -----------------------------------------------
+        String(log.role || "").trim().toLowerCase() === selectedRole;
 
       let matchesDate = true;
 
@@ -196,26 +120,18 @@ export default function AuditLogsPage() {
         if (!log.createdAt) {
           matchesDate = false;
         } else {
-          const logDate = new Date(
-            log.createdAt
-          );
+          const logDate = new Date(log.createdAt);
 
-          // Tanggal awal
           if (startDate) {
-            const start = new Date(
-              `${startDate}T00:00:00`
-            );
+            const start = new Date(`${startDate}T00:00:00`);
 
             if (logDate < start) {
               matchesDate = false;
             }
           }
 
-          // Tanggal akhir
           if (endDate) {
-            const end = new Date(
-              `${endDate}T23:59:59.999`
-            );
+            const end = new Date(`${endDate}T23:59:59.999`);
 
             if (logDate > end) {
               matchesDate = false;
@@ -240,60 +156,22 @@ export default function AuditLogsPage() {
     endDate,
   ]);
 
-  // =====================================================
-  // RESET PAGE WHEN FILTER CHANGES
-  // =====================================================
-
-  useEffect(() => {
-    setPage(1);
-  }, [
-    search,
-    actionFilter,
-    roleFilter,
-    startDate,
-    endDate,
-  ]);
-
-  // =====================================================
-  // PAGINATION
-  // =====================================================
-
   const totalPages = Math.max(
     1,
-    Math.ceil(
-      filteredLogs.length / limit
-    )
+    Math.ceil(filteredLogs.length / limit)
   );
 
-  const currentPage = Math.min(
-    page,
-    totalPages
-  );
+  const currentPage = Math.min(page, totalPages);
 
   const paginatedLogs = useMemo(() => {
-    const startIndex =
-      (currentPage - 1) * limit;
+    const startIndex = (currentPage - 1) * limit;
 
-    return filteredLogs.slice(
-      startIndex,
-      startIndex + limit
-    );
-  }, [
-    filteredLogs,
-    currentPage,
-  ]);
-
-  // =====================================================
-  // REFRESH
-  // =====================================================
+    return filteredLogs.slice(startIndex, startIndex + limit);
+  }, [filteredLogs, currentPage]);
 
   const handleRefresh = async () => {
     await fetchAuditLogs(true);
   };
-
-  // =====================================================
-  // RESET FILTER
-  // =====================================================
 
   const handleReset = () => {
     setSearch("");
@@ -304,16 +182,8 @@ export default function AuditLogsPage() {
     setPage(1);
   };
 
-  // =====================================================
-  // ACTION CLASS
-  // =====================================================
-
   const getActionClass = (value) => {
-    const normalized = String(
-      value || ""
-    )
-      .trim()
-      .toUpperCase();
+    const normalized = String(value || "").trim().toUpperCase();
 
     switch (normalized) {
       case "CREATE":
@@ -344,16 +214,8 @@ export default function AuditLogsPage() {
     }
   };
 
-  // =====================================================
-  // ROLE CLASS
-  // =====================================================
-
   const getRoleClass = (role) => {
-    const normalized = String(
-      role || ""
-    )
-      .trim()
-      .toLowerCase();
+    const normalized = String(role || "").trim().toLowerCase();
 
     if (normalized === "super_admin") {
       return `${styles["audit-role"]} ${styles["audit-role--super-admin"]}`;
@@ -370,267 +232,131 @@ export default function AuditLogsPage() {
     return styles["audit-role"];
   };
 
-  // =====================================================
-  // RENDER
-  // =====================================================
-
   return (
     <div className={styles["audit-page"]}>
-      {/* =================================================
-          HEADER
-      ================================================= */}
-
-      <div
-        className={
-          styles["audit-header"]
-        }
-      >
-        <div
-          className={
-            styles["audit-title"]
-          }
-        >
+      <div className={styles["audit-header"]}>
+        <div className={styles["audit-title"]}>
           <div>
             <h1>Audit Logs</h1>
-
-            <p>
-              Riwayat aktivitas pengguna
-              dalam sistem
-            </p>
+            <p>Riwayat aktivitas pengguna dalam sistem</p>
           </div>
         </div>
 
         <button
           type="button"
-          className={
-            styles[
-              "audit-refresh-button"
-            ]
-          }
+          className={styles["audit-refresh-button"]}
           onClick={handleRefresh}
           disabled={refreshing}
         >
           <RefreshCw
             size={16}
-            className={
-              refreshing
-                ? styles["audit-spin"]
-                : ""
-            }
+            className={refreshing ? styles["audit-spin"] : ""}
           />
-
-          {refreshing
-            ? "Memuat..."
-            : "Refresh"}
+          {refreshing ? "Memuat..." : "Refresh"}
         </button>
       </div>
 
-      {/* =================================================
-          FILTER
-      ================================================= */}
-
-      <div
-        className={
-          styles["audit-filter"]
-        }
-      >
-        {/* SEARCH */}
-
-        <div
-          className={
-            styles["audit-search"]
-          }
-        >
+      <div className={styles["audit-filter"]}>
+        <div className={styles["audit-search"]}>
           <Search size={18} />
-
           <input
             type="text"
             placeholder="Cari username, action, deskripsi, IP..."
             value={search}
-            onChange={(event) =>
-              setSearch(
-                event.target.value
-              )
-            }
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
           />
         </div>
-
-        {/* ACTION */}
 
         <select
           value={actionFilter}
-          onChange={(event) =>
-            setActionFilter(
-              event.target.value
-            )
-          }
+          onChange={(event) => {
+            setActionFilter(event.target.value);
+            setPage(1);
+          }}
         >
-          <option value="">
-            Semua Action
-          </option>
-
-          {actionOptions.map(
-            (action) => (
-              <option
-                key={action}
-                value={action}
-              >
-                {action}
-              </option>
-            )
-          )}
+          <option value="">Semua Action</option>
+          {actionOptions.map((action) => (
+            <option key={action} value={action}>
+              {action}
+            </option>
+          ))}
         </select>
-
-        {/* ROLE */}
 
         <select
           value={roleFilter}
-          onChange={(event) =>
-            setRoleFilter(
-              event.target.value
-            )
-          }
+          onChange={(event) => {
+            setRoleFilter(event.target.value);
+            setPage(1);
+          }}
         >
-          <option value="">
-            Semua Role
-          </option>
-
-          {roleOptions.map(
-            (role) => (
-              <option
-                key={role}
-                value={role}
-              >
-                {role}
-              </option>
-            )
-          )}
+          <option value="">Semua Role</option>
+          {roleOptions.map((role) => (
+            <option key={role} value={role}>
+              {role}
+            </option>
+          ))}
         </select>
 
-        {/* START DATE */}
-
-        <div
-          className={
-            styles[
-              "audit-date-filter"
-            ]
-          }
-        >
+        <div className={styles["audit-date-filter"]}>
           <input
             type="date"
             value={startDate}
-            onChange={(event) =>
-              setStartDate(
-                event.target.value
-              )
-            }
+            onChange={(event) => {
+              setStartDate(event.target.value);
+              setPage(1);
+            }}
             aria-label="Tanggal mulai"
             title="Tanggal mulai"
+            max={endDate || undefined}
           />
         </div>
 
-        {/* END DATE */}
-
-        <div
-          className={
-            styles[
-              "audit-date-filter"
-            ]
-          }
-        >
+        <div className={styles["audit-date-filter"]}>
           <input
             type="date"
             value={endDate}
-            min={
-              startDate ||
-              undefined
-            }
-            onChange={(event) =>
-              setEndDate(
-                event.target.value
-              )
-            }
+            min={startDate || undefined}
+            onChange={(event) => {
+              setEndDate(event.target.value);
+              setPage(1);
+            }}
             aria-label="Tanggal akhir"
             title="Tanggal akhir"
           />
         </div>
 
-        {/* RESET */}
-
         <button
           type="button"
-          className={
-            styles[
-              "audit-reset-button"
-            ]
-          }
+          className={styles["audit-reset-button"]}
           onClick={handleReset}
         >
           Reset
         </button>
       </div>
 
-      {/* =================================================
-          SUMMARY
-      ================================================= */}
-
-      <div
-        className={
-          styles["audit-summary"]
-        }
-      >
+      <div className={styles["audit-summary"]}>
         <div>
           <ShieldCheck size={18} />
-
           <span>
-            Total aktivitas:{" "}
-            <strong>
-              {filteredLogs.length}
-            </strong>
+            Total aktivitas: <strong>{filteredLogs.length}</strong>
           </span>
         </div>
       </div>
 
-      {/* =================================================
-          TABLE
-      ================================================= */}
-
-      <div
-        className={
-          styles[
-            "audit-table-wrapper"
-          ]
-        }
-      >
+      <div className={styles["audit-table-wrapper"]}>
         {loading ? (
-          <Loading
-            text="Memuat audit logs..."
-            size="medium"
-          />
-        ) : paginatedLogs.length ===
-          0 ? (
-          <div
-            className={
-              styles["audit-empty"]
-            }
-          >
+          <Loading text="Memuat audit logs..." size="medium" />
+        ) : paginatedLogs.length === 0 ? (
+          <div className={styles["audit-empty"]}>
             <ShieldCheck size={40} />
-
-            <h3>
-              Tidak ada audit log
-            </h3>
-
-            <p>
-              Belum ada aktivitas yang
-              sesuai dengan filter.
-            </p>
+            <h3>Tidak ada audit log</h3>
+            <p>Belum ada aktivitas yang sesuai dengan filter.</p>
           </div>
         ) : (
-          <table
-            className={
-              styles["audit-table"]
-            }
-          >
+          <table className={styles["audit-table"]}>
             <thead>
               <tr>
                 <th>No</th>
@@ -645,360 +371,166 @@ export default function AuditLogsPage() {
             </thead>
 
             <tbody>
-              {paginatedLogs.map(
-                (log, index) => (
-                  <tr key={log.id}>
-                    <td>
-                      {(currentPage - 1) *
-                        limit +
-                        index +
-                        1}
-                    </td>
+              {paginatedLogs.map((log, index) => (
+                <tr key={log.id}>
+                  <td>{(currentPage - 1) * limit + index + 1}</td>
 
-                    <td>
-                      <strong>
-                        {log.username ||
-                          "-"}
-                      </strong>
-                    </td>
+                  <td>
+                    <strong>{log.username || "-"}</strong>
+                  </td>
 
-                    <td>
-                      <span
-                        className={getRoleClass(
-                          log.role
-                        )}
-                      >
-                        {log.role || "-"}
-                      </span>
-                    </td>
+                  <td>
+                    <span className={getRoleClass(log.role)}>
+                      {log.role || "-"}
+                    </span>
+                  </td>
 
-                    <td>
-                      <span
-                        className={getActionClass(
-                          log.action
-                        )}
-                      >
-                        {log.action || "-"}
-                      </span>
-                    </td>
+                  <td>
+                    <span className={getActionClass(log.action)}>
+                      {log.action || "-"}
+                    </span>
+                  </td>
 
-                    <td>
-                      {log.description ||
-                        "-"}
-                    </td>
+                  <td>{log.description || "-"}</td>
+                  <td>{log.ipAddress || "-"}</td>
+                  <td>{formatDate(log.createdAt)}</td>
 
-                    <td>
-                      {log.ipAddress ||
-                        "-"}
-                    </td>
-
-                    <td>
-                      {formatDate(
-                        log.createdAt
-                      )}
-                    </td>
-
-                    <td>
-                      <button
-                        type="button"
-                        className={
-                          styles[
-                            "audit-detail-button"
-                          ]
-                        }
-                        onClick={() =>
-                          setSelectedLog(
-                            log
-                          )
-                        }
-                        title="Lihat detail"
-                      >
-                        <Eye size={16} />
-                      </button>
-                    </td>
-                  </tr>
-                )
-              )}
+                  <td>
+                    <button
+                      type="button"
+                      className={styles["audit-detail-button"]}
+                      onClick={() => setSelectedLog(log)}
+                      title="Lihat detail"
+                      aria-label={`Lihat detail audit log ${log.id}`}
+                    >
+                      <Eye size={16} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         )}
       </div>
 
-      {/* =================================================
-          PAGINATION
-      ================================================= */}
-
-      {!loading &&
-        filteredLogs.length > 0 && (
-          <div
-            className={
-              styles[
-                "audit-pagination"
-              ]
-            }
+      {!loading && filteredLogs.length > 0 && (
+        <div className={styles["audit-pagination"]}>
+          <button
+            type="button"
+            onClick={() => {
+              setPage((prev) => Math.max(prev - 1, 1));
+            }}
+            disabled={currentPage === 1}
+            aria-label="Halaman sebelumnya"
           >
-            <button
-              type="button"
-              onClick={() =>
-                setPage((prev) =>
-                  Math.max(
-                    prev - 1,
-                    1
-                  )
-                )
-              }
-              disabled={
-                currentPage === 1
-              }
-              aria-label="Halaman sebelumnya"
-            >
-              <ChevronLeft
-                size={18}
-              />
-            </button>
+            <ChevronLeft size={18} />
+          </button>
 
-            <span>
-              Halaman {currentPage} dari{" "}
-              {totalPages}
-            </span>
+          <span>
+            Halaman {currentPage} dari {totalPages}
+          </span>
 
-            <button
-              type="button"
-              onClick={() =>
-                setPage((prev) =>
-                  Math.min(
-                    prev + 1,
-                    totalPages
-                  )
-                )
-              }
-              disabled={
-                currentPage ===
-                totalPages
-              }
-              aria-label="Halaman berikutnya"
-            >
-              <ChevronRight
-                size={18}
-              />
-            </button>
-          </div>
-        )}
-
-      {/* =================================================
-          DETAIL MODAL
-      ================================================= */}
+          <button
+            type="button"
+            onClick={() => {
+              setPage((prev) => Math.min(prev + 1, totalPages));
+            }}
+            disabled={currentPage === totalPages}
+            aria-label="Halaman berikutnya"
+          >
+            <ChevronRight size={18} />
+          </button>
+        </div>
+      )}
 
       {selectedLog && (
         <div
-          className={
-            styles[
-              "audit-modal-overlay"
-            ]
-          }
-          onClick={() =>
-            setSelectedLog(null)
-          }
+          className={styles["audit-modal-overlay"]}
+          onClick={() => setSelectedLog(null)}
         >
           <div
-            className={
-              styles["audit-modal"]
-            }
-            onClick={(event) =>
-              event.stopPropagation()
-            }
+            className={styles["audit-modal"]}
+            onClick={(event) => event.stopPropagation()}
           >
-            {/* MODAL HEADER */}
-
-            <div
-              className={
-                styles[
-                  "audit-modal-header"
-                ]
-              }
-            >
+            <div className={styles["audit-modal-header"]}>
               <div>
-                <h2>
-                  Detail Audit Log
-                </h2>
-
-                <p>
-                  Informasi lengkap
-                  aktivitas pengguna
-                </p>
+                <h2>Detail Audit Log</h2>
+                <p>Informasi lengkap aktivitas pengguna</p>
               </div>
 
               <button
                 type="button"
-                className={
-                  styles[
-                    "audit-close-button"
-                  ]
-                }
-                onClick={() =>
-                  setSelectedLog(null)
-                }
+                className={styles["audit-close-button"]}
+                onClick={() => setSelectedLog(null)}
                 aria-label="Tutup"
               >
                 <X size={20} />
               </button>
             </div>
 
-            {/* MODAL CONTENT */}
-
-            <div
-              className={
-                styles[
-                  "audit-detail-content"
-                ]
-              }
-            >
-              <div
-                className={
-                  styles[
-                    "audit-detail-grid"
-                  ]
-                }
-              >
+            <div className={styles["audit-detail-content"]}>
+              <div className={styles["audit-detail-grid"]}>
                 <div>
                   <span>ID</span>
-
-                  <strong>
-                    {selectedLog.id ||
-                      "-"}
-                  </strong>
+                  <strong>{selectedLog.id || "-"}</strong>
                 </div>
 
                 <div>
-                  <span>
-                    Username
-                  </span>
-
-                  <strong>
-                    {selectedLog.username ||
-                      "-"}
-                  </strong>
+                  <span>Username</span>
+                  <strong>{selectedLog.username || "-"}</strong>
                 </div>
 
                 <div>
                   <span>Role</span>
+                  <strong>{selectedLog.role || "-"}</strong>
+                </div>
 
-                  <strong>
-                    {selectedLog.role ||
-                      "-"}
+                <div>
+                  <span>Action</span>
+                  <strong className={getActionClass(selectedLog.action)}>
+                    {selectedLog.action || "-"}
                   </strong>
                 </div>
 
                 <div>
-                  <span>
-                    Action
-                  </span>
-
-                  <strong
-                    className={getActionClass(
-                      selectedLog.action
-                    )}
-                  >
-                    {selectedLog.action ||
-                      "-"}
-                  </strong>
+                  <span>IP Address</span>
+                  <strong>{selectedLog.ipAddress || "-"}</strong>
                 </div>
 
                 <div>
-                  <span>
-                    IP Address
-                  </span>
-
-                  <strong>
-                    {selectedLog.ipAddress ||
-                      "-"}
-                  </strong>
-                </div>
-
-                <div>
-                  <span>
-                    Waktu
-                  </span>
-
-                  <strong>
-                    {formatDate(
-                      selectedLog.createdAt
-                    )}
-                  </strong>
+                  <span>Waktu</span>
+                  <strong>{formatDate(selectedLog.createdAt)}</strong>
                 </div>
               </div>
-
-              {/* DESKRIPSI */}
 
               <div>
-                <span>
-                  Deskripsi
-                </span>
-
-                <p>
-                  {selectedLog.description ||
-                    "-"}
-                </p>
+                <span>Deskripsi</span>
+                <p>{selectedLog.description || "-"}</p>
               </div>
 
-              {/* USER AGENT */}
-
               {selectedLog.userAgent && (
-                <div
-                  className={
-                    styles[
-                      "audit-user-agent"
-                    ]
-                  }
-                >
-                  <span>
-                    User Agent
-                  </span>
-
-                  <p>
-                    {
-                      selectedLog.userAgent
-                    }
-                  </p>
+                <div className={styles["audit-user-agent"]}>
+                  <span>User Agent</span>
+                  <p>{selectedLog.userAgent}</p>
                 </div>
               )}
 
-              {/* METADATA */}
-
-              {selectedLog.metadata && (
+              {selectedLog.metadata != null && (
                 <div>
-                  <span>
-                    Metadata
-                  </span>
-
+                  <span>Metadata</span>
                   <pre>
-                    {typeof selectedLog.metadata ===
-                    "string"
+                    {typeof selectedLog.metadata === "string"
                       ? selectedLog.metadata
-                      : JSON.stringify(
-                          selectedLog.metadata,
-                          null,
-                          2
-                        )}
+                      : JSON.stringify(selectedLog.metadata, null, 2)}
                   </pre>
                 </div>
               )}
             </div>
 
-            {/* MODAL FOOTER */}
-
-            <div
-              className={
-                styles[
-                  "audit-modal-footer"
-                ]
-              }
-            >
+            <div className={styles["audit-modal-footer"]}>
               <button
                 type="button"
-                onClick={() =>
-                  setSelectedLog(null)
-                }
+                onClick={() => setSelectedLog(null)}
               >
                 Tutup
               </button>

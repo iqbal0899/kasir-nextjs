@@ -20,20 +20,26 @@ const POLLING_INTERVAL = 15000;
 export default function Navbar({ storeName, userName, userRole }) {
   const router = useRouter();
   const panelRef = useRef(null);
+  const requestIdRef = useRef(0);
+  const markingAllRef = useRef(false);
 
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [markingId, setMarkingId] = useState(null);
+  const [markingAll, setMarkingAll] = useState(false);
 
   const unreadCount = notifications.filter(
     (notification) => !notification.isRead
   ).length;
 
   const fetchNotifications = useCallback(async (showLoading = false) => {
+    const requestId = ++requestIdRef.current;
+
     if (showLoading) {
       setLoading(true);
+      setError("");
     }
 
     try {
@@ -60,31 +66,29 @@ export default function Navbar({ storeName, userName, userRole }) {
         throw new Error("Format data notifikasi tidak valid.");
       }
 
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+
       setNotifications(data);
       setError("");
     } catch (err) {
-      if (showLoading) {
+      if (requestId === requestIdRef.current && showLoading) {
         setError(
           err.message || "Terjadi kesalahan saat mengambil notifikasi."
         );
       }
     } finally {
-      if (showLoading) {
+      if (requestId === requestIdRef.current && showLoading) {
         setLoading(false);
       }
     }
   }, []);
 
   useEffect(() => {
-    if (!isOpen) {
-      return;
-    }
-
-    fetchNotifications(true);
-  }, [isOpen, fetchNotifications]);
-
-  useEffect(() => {
-    fetchNotifications();
+    const timer = window.setTimeout(() => {
+      fetchNotifications();
+    }, 0);
 
     const interval = window.setInterval(() => {
       if (document.visibilityState === "visible") {
@@ -99,20 +103,33 @@ export default function Navbar({ storeName, userName, userRole }) {
     };
 
     window.addEventListener("focus", handleVisibilityChange);
-    document.addEventListener(
-      "visibilitychange",
-      handleVisibilityChange
-    );
+    document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
+      window.clearTimeout(timer);
       window.clearInterval(interval);
       window.removeEventListener("focus", handleVisibilityChange);
       document.removeEventListener(
         "visibilitychange",
         handleVisibilityChange
       );
+      requestIdRef.current += 1;
     };
   }, [fetchNotifications]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      fetchNotifications(true);
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [isOpen, fetchNotifications]);
 
   useEffect(() => {
     const handleOutsideClick = (event) => {
@@ -140,8 +157,8 @@ export default function Navbar({ storeName, userName, userRole }) {
   }, []);
 
   const handleMarkAsRead = async (notification) => {
-    if (notification.isRead) {
-      return;
+    if (notification.isRead || markingId !== null) {
+      return false;
     }
 
     setMarkingId(notification.id);
@@ -169,16 +186,28 @@ export default function Navbar({ storeName, userName, userRole }) {
             : item
         )
       );
+
+      setError("");
+      return true;
     } catch (err) {
       setError(err.message || "Gagal memperbarui notifikasi.");
+      return false;
     } finally {
       setMarkingId(null);
     }
   };
 
   const handleNotificationClick = async (notification) => {
+    if (markingId !== null || markingAll) {
+      return;
+    }
+
     if (!notification.isRead) {
-      await handleMarkAsRead(notification);
+      const success = await handleMarkAsRead(notification);
+
+      if (!success) {
+        return;
+      }
     }
 
     if (notification.href) {
@@ -188,6 +217,12 @@ export default function Navbar({ storeName, userName, userRole }) {
   };
 
   const handleMarkAllAsRead = async () => {
+    if (markingAllRef.current || unreadCount === 0) {
+      return;
+    }
+
+    markingAllRef.current = true;
+    setMarkingAll(true);
     setError("");
 
     try {
@@ -208,6 +243,9 @@ export default function Navbar({ storeName, userName, userRole }) {
       );
     } catch (err) {
       setError(err.message || "Gagal memperbarui notifikasi.");
+    } finally {
+      markingAllRef.current = false;
+      setMarkingAll(false);
     }
   };
 
@@ -287,9 +325,19 @@ export default function Navbar({ storeName, userName, userRole }) {
                   type="button"
                   className={styles.markAllButton}
                   onClick={handleMarkAllAsRead}
+                  disabled={markingAll}
                 >
-                  <CheckCheck size={15} />
-                  Tandai semua dibaca
+                  {markingAll ? (
+                    <LoaderCircle
+                      className={styles.spinner}
+                      size={15}
+                    />
+                  ) : (
+                    <CheckCheck size={15} />
+                  )}
+                  {markingAll
+                    ? "Memperbarui..."
+                    : "Tandai semua dibaca"}
                 </button>
               )}
 
@@ -333,7 +381,9 @@ export default function Navbar({ storeName, userName, userRole }) {
                       onClick={() =>
                         handleNotificationClick(notification)
                       }
-                      disabled={markingId === notification.id}
+                      disabled={
+                        markingId === notification.id || markingAll
+                      }
                     >
                       <span className={styles.notificationIcon}>
                         <Bell size={17} />

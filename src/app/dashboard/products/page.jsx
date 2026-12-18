@@ -7,6 +7,7 @@ import Loading from "@/frontend/components/ui/Loading";
 import styles from "../../../frontend/css/product.module.css";
 import Swal from "sweetalert2";
 import { toast } from "react-toastify";
+import Image from "next/image";
 
 export default function ProductPage() {
   const router = useRouter();
@@ -138,77 +139,54 @@ export default function ProductPage() {
   // TOGGLE STATUS PRODUCT
   // =====================================================
 
-  const handleToggleStatus = async (
-    id,
-    isActive
-  ) => {
-    try {
-      const response = await fetch(
-        `/api/v1/products/${id}`,
-        {
-          method: "PATCH",
-          headers: {
-            "Content-Type":
-              "application/json",
-          },
-          body: JSON.stringify({
-            isActive,
-          }),
-        }
-      );
-
-      const result =
-        await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          result.message ||
-            "Gagal mengubah status produk"
-        );
+  const handleToggleStatus = async (id, isActive) => {
+  try {
+    const response = await fetch(
+      `/api/v1/products/${id}`,
+      {
+        method: "PATCH",
+        credentials: "same-origin",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          isActive,
+        }),
       }
+    );
 
-      // =================================================
-      // UPDATE STATE
-      // =================================================
+    const result = await response.json().catch(() => null);
 
-      setProducts((prev) =>
-        prev.map((product) =>
-          product.id === id
-            ? {
-                ...product,
-                isActive,
-              }
-            : product
-        )
+    if (!response.ok) {
+      throw new Error(
+        result?.message ||
+          `Gagal mengubah status produk (${response.status})`
       );
-
-      // =================================================
-      // TOAST
-      // =================================================
-
-      if (isActive) {
-        toast.success(
-          "Produk berhasil diaktifkan."
-        );
-      } else {
-        toast.warning(
-          "Produk berhasil dinonaktifkan."
-        );
-      }
-    } catch (error) {
-      console.error(
-        "TOGGLE STATUS ERROR:",
-        error
-      );
-
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Gagal mengubah status produk.";
-
-      toast.error(message);
     }
-  };
+
+    setProducts((prev) =>
+      prev.map((product) =>
+        product.id === id
+          ? { ...product, isActive }
+          : product
+      )
+    );
+
+    if (isActive) {
+      toast.success("Produk berhasil diaktifkan.");
+    } else {
+      toast.warning("Produk berhasil dinonaktifkan.");
+    }
+  } catch (error) {
+    console.error("TOGGLE STATUS ERROR:", error);
+
+    toast.error(
+      error instanceof Error
+        ? error.message
+        : "Gagal mengubah status produk."
+    );
+  }
+};
 
   // =====================================================
   // RENDER
@@ -323,14 +301,13 @@ export default function ProductPage() {
                     }
                   >
                     {product.image ? (
-                      <img
-                        src={
-                          product.image
-                        }
-                        alt={
-                          product.name
-                        }
-                      />
+<Image
+  src={product.image}
+  alt={product.name}
+  width={400}
+  height={400}
+  unoptimized
+/>
                     ) : (
                       <div
                         className={
