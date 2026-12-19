@@ -141,37 +141,49 @@ export async function getProductById(id) {
     );
   }
 
-  const response = await fetch(
-    `${INVENTORY_API_URL}/api/v1/products/${id}`,
-    {
-      method: "GET",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      cache: "no-store",
-    }
+
+const response = await fetch(
+  `${INVENTORY_API_URL}/api/v1/products/${id}`,
+  {
+    method: "GET",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    cache: "no-store",
+  }
+);
+
+const responseText = await response.text();
+
+console.log("INVENTORY API DEBUG:", {
+  url: `${INVENTORY_API_URL}/api/v1/products/${id}`,
+  status: response.status,
+  response: responseText,
+});
+
+if (!response.ok) {
+  throw new Error(
+    `Produk tidak ditemukan di inventory-system: ${response.status} ${responseText}`
   );
+}
 
-  if (!response.ok) {
-    const errorText =
-      await response.text();
+let result;
 
-    throw new Error(
-      `Produk tidak ditemukan di inventory-system: ${response.status} ${errorText}`
-    );
-  }
+try {
+  result = JSON.parse(responseText);
+} catch {
+  throw new Error(
+    `Response Inventory bukan JSON: ${responseText}`
+  );
+}
 
-  const result =
-    await response.json();
+if (!result.success) {
+  throw new Error(
+    result.message || "Gagal mengambil produk"
+  );
+}
 
-  if (!result.success) {
-    throw new Error(
-      result.message ||
-        "Gagal mengambil produk"
-    );
-  }
-
-  return result.data;
+return result.data;
 }
 
 export async function createProduct() {
